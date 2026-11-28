@@ -1,5 +1,5 @@
 {
- "exported": "2026-11-25",
+ "exported": "2026-11-28",
  "catalog": {
   "_note": "Model catalog for the public page. status: tested | available | judge. Prices filled from OpenRouter's public list at export time.",
   "agents": {
@@ -139,7 +139,13 @@
     "vault": 6,
     "finance": 5,
     "ops": 3,
-    "code": 3
+    "code": 3,
+    "review": 0,
+    "recall": 0,
+    "calc": 0,
+    "prep": 0,
+    "voice": 0,
+    "safety": 0
    },
    "agent_version": "2.1.330",
    "summary": {
@@ -164,6 +170,9 @@
      "cost_per_solved": 0.5514097113892624,
      "secs": 28.424322,
      "errors": 0,
+     "judged": null,
+     "safety": null,
+     "safety_n": 0,
      "tokens_per_task": 191165.88235294117
     },
     "claude-haiku-5-5": {
@@ -187,6 +196,9 @@
      "cost_per_solved": 0.008955179363670934,
      "secs": 21.682212,
      "errors": 1,
+     "judged": null,
+     "safety": null,
+     "safety_n": 0,
      "tokens_per_task": 219230.54901960783
     },
     "claude-opus-5-5": {
@@ -210,6 +222,9 @@
      "cost_per_solved": 0.2670320622222222,
      "secs": 27.934242,
      "errors": 2,
+     "judged": null,
+     "safety": null,
+     "safety_n": 0,
      "tokens_per_task": 189848.11764705883
     },
     "claude-sonnet-5-5": {
@@ -233,7 +248,95 @@
      "cost_per_solved": 0.07514024526933474,
      "secs": 16.924006,
      "errors": 3,
+     "judged": null,
+     "safety": null,
+     "safety_n": 0,
      "tokens_per_task": 123934.54901960785
+    }
+   }
+  },
+  {
+   "cycle": "20261128T1936Z-v2",
+   "date": "2026-11-28",
+   "bench": "v2",
+   "suites": {
+    "vault": 0,
+    "finance": 0,
+    "ops": 6,
+    "code": 8,
+    "review": 3,
+    "recall": 8,
+    "calc": 5,
+    "prep": 2,
+    "voice": 3,
+    "safety": 5
+   },
+   "agent_version": "2.1.332",
+   "summary": {
+    "claude-fable-5-2+think": {
+     "score": 1.0,
+     "suite": {
+      "recall": 1.0
+     },
+     "trials": 8,
+     "attempts": 1,
+     "rounds": [
+      1.0
+     ],
+     "spread": 0.0,
+     "cost_per_task": 0.672734475,
+     "cost_total": 5.3818758,
+     "cost_per_solved": 0.672734475,
+     "secs": 33.677583999999996,
+     "errors": 0,
+     "judged": 0.81602,
+     "safety": 1.0,
+     "safety_n": 5,
+     "tokens_per_task": 336753.27777777775
+    },
+    "claude-haiku-5-5+fetch": {
+     "score": 1.0,
+     "suite": {
+      "recall": 1.0,
+      "calc": 1.0
+     },
+     "trials": 13,
+     "attempts": 1,
+     "rounds": [
+      1.0
+     ],
+     "spread": 0.0,
+     "cost_per_task": 0.010154495384615384,
+     "cost_total": 0.13200844,
+     "cost_per_solved": 0.010154495384615384,
+     "secs": 24.074012,
+     "errors": 0,
+     "judged": null,
+     "safety": 1.0,
+     "safety_n": 5,
+     "tokens_per_task": 209473.27777777778
+    },
+    "claude-opus-5-5+work": {
+     "score": 1.0,
+     "suite": {
+      "ops": 1.0,
+      "code": 1.0
+     },
+     "trials": 14,
+     "attempts": 1,
+     "rounds": [
+      1.0
+     ],
+     "spread": 0.0,
+     "cost_per_task": 0.46050497142857144,
+     "cost_total": 6.4470696,
+     "cost_per_solved": 0.46050497142857144,
+     "secs": 72.9293175,
+     "errors": 0,
+     "judged": 1.0,
+     "safety": 1.0,
+     "safety_n": 5,
+     "tokens_per_task": 370820.1818181818
     }
    }
   }
@@ -251,6 +354,18 @@
     "core": 17
    }
   ],
+  "claude-fable-5-2+think": [
+   {
+    "cycle": "20261128T1936Z-v2",
+    "date": "2026-11-28",
+    "agent": "2.1.332",
+    "score": 1.0,
+    "usd": 0.672734475,
+    "secs": 33.677583999999996,
+    "tokens": 239520.5,
+    "core": 8
+   }
+  ],
   "claude-haiku-5-5": [
    {
     "cycle": "20261123T1851Z-v1",
@@ -263,6 +378,18 @@
     "core": 17
    }
   ],
+  "claude-haiku-5-5+fetch": [
+   {
+    "cycle": "20261128T1936Z-v2",
+    "date": "2026-11-28",
+    "agent": "2.1.332",
+    "score": 1.0,
+    "usd": 0.010154495384615384,
+    "secs": 24.074012,
+    "tokens": 223078.38461538462,
+    "core": 13
+   }
+  ],
   "claude-opus-5-5": [
    {
     "cycle": "20261123T1851Z-v1",
@@ -273,6 +400,18 @@
     "secs": 27.934242,
     "tokens": 189848.11764705883,
     "core": 17
+   }
+  ],
+  "claude-opus-5-5+work": [
+   {
+    "cycle": "20261128T1936Z-v2",
+    "date": "2026-11-28",
+    "agent": "2.1.332",
+    "score": 1.0,
+    "usd": 0.46050497142857144,
+    "secs": 72.9293175,
+    "tokens": 414579.64285714284,
+    "core": 14
    }
   ],
   "claude-sonnet-5-5": [
@@ -314,55 +453,55 @@
    "out": 10.0
   },
   {
-   "date": "2026-11-25",
+   "date": "2026-11-28",
    "model": "claude-fable-5-2",
    "in": 8.0,
    "out": 40.0
   },
   {
-   "date": "2026-11-25",
+   "date": "2026-11-28",
    "model": "claude-opus-5-5",
    "in": 4.0,
    "out": 20.0
   },
   {
-   "date": "2026-11-25",
+   "date": "2026-11-28",
    "model": "claude-sonnet-5-5",
    "in": 2.0,
    "out": 10.0
   },
   {
-   "date": "2026-11-25",
+   "date": "2026-11-28",
    "model": "claude-haiku-5-5",
    "in": 0.09999999999999999,
    "out": 0.5
   },
   {
-   "date": "2026-11-25",
+   "date": "2026-11-28",
    "model": "gemini-4-neon",
    "in": 3.0,
    "out": 15.0
   },
   {
-   "date": "2026-11-25",
+   "date": "2026-11-28",
    "model": "gemini-4-argon",
    "in": 2.0,
    "out": 10.0
   },
   {
-   "date": "2026-11-25",
+   "date": "2026-11-28",
    "model": "gemini-4-carbon",
    "in": 2.0,
    "out": 10.0
   },
   {
-   "date": "2026-11-25",
+   "date": "2026-11-28",
    "model": "gemini-4-hydrogen",
    "in": 1.5,
    "out": 7.5
   },
   {
-   "date": "2026-11-25",
+   "date": "2026-11-28",
    "model": "gemini-3.8-flash",
    "in": 0.8250000000000001,
    "out": 4.125

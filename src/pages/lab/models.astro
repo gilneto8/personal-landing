@@ -9,9 +9,19 @@ import "../../styles/home.css";
 import data from "../../data/model-bench.json";
 
 const cat = data.catalog as any;
-const cycle = data.cycles[data.cycles.length - 1] as any;
-const summ = cycle.summary as Record<string, any>;
-const nTasks = Object.values(cycle.suites as Record<string, number>).reduce((a, b) => a + b, 0);
+const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+const WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const roundName = (c: any) => WORDS[(data.cycles as any[]).indexOf(c)] ?? String((data.cycles as any[]).indexOf(c) + 1);
+// Two cycle shapes: bench-v1 keys the summary by model id (every model on the same tasks);
+// bench-v2 keys it by "model+role" (each model runs only its role's tasks). Catalog ids never carry the suffix.
+const base = (k: string) => k.split("+")[0];
+const byRole = (c: any) => Object.keys(c.summary).some((k) => k.includes("+"));
+const cycle = data.cycles[data.cycles.length - 1] as any;   // latest: drives the task count on the loop
+const nTasks = sum(cycle.suites);
+const roleCycle = byRole(cycle) ? cycle : null;
+const shared = [...(data.cycles as any[])].reverse().find((c) => !byRole(c));   // newest same-tasks round: drives the explorer
+const summ = shared.summary as Record<string, any>;
+const sharedTasks = sum(shared.suites);
 const dateLabel = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 // One colour per family, used everywhere on the page.
@@ -21,6 +31,25 @@ const FAMILY_COLOR: Record<string, string> = {
 };
 const models = (cat.models as any[]).map((m) => ({ ...m, color: FAMILY_COLOR[m.family] ?? "#8a97b8" }));
 const tested = Object.keys(summ).sort((a, b) => summ[b].score - summ[a].score);
+const modelOf = (k: string) => models.find((m) => m.id === base(k));
+
+// ── tested by role: each role's model, on the task kinds of that role ──────────────────────
+const ROLES = [
+  { key: "work", name: "Work", does: "code fixes from real commits, code review, vault operations", kinds: ["code", "review", "ops"] },
+  { key: "think", name: "Think", does: "proactive prep on a frozen copy of the web, writing in my voice, recall across notes", kinds: ["prep", "voice", "recall"] },
+  { key: "fetch", name: "Fetch", does: "calculations on my real numbers, recall across notes", kinds: ["calc", "recall"] },
+];
+const JUDGED = new Set(["review", "prep", "voice"]);   // graded by the judge's yes/no checks; everything else by script
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const money = (v: number) => (v < 0.1 ? `$${v.toFixed(3)}` : `$${v.toFixed(2)}`);
+const roleRows = !roleCycle ? [] : ROLES.flatMap((r) => {
+  const k = Object.keys(roleCycle.summary).find((x) => x.endsWith(`+${r.key}`));
+  if (!k) return [];
+  const s = roleCycle.summary[k], m = modelOf(k);
+  const nJudged = r.kinds.filter((x) => JUDGED.has(x)).reduce((a, x) => a + (roleCycle.suites[x] ?? 0), 0);
+  return [{ ...r, s, m, nJudged, nScript: Math.round(s.trials / s.attempts) }];
+});
+const nScripted = roleCycle ? Object.entries(roleCycle.suites as Record<string, number>).filter(([k]) => !JUDGED.has(k)).reduce((a, [, n]) => a + n, 0) : 0;
 
 // ── the plug: the brain stays put; models take turns in its model slot ─────────────────────
 const SHELF = ["Opus 5.5", "Fable 5.2", "Haiku 5.5", "Sonnet 5.5", "Gemini 4 Neon"];
@@ -113,8 +142,15 @@ function relations(): string {
 // everything the metrics chart needs, as one JSON blob for the client script
 const payload = {
   models: models.map(({ id, name, provider, family, version, status, color }) => ({ id, name, provider, family, version, status, color })),
-  latest: Object.fromEntries(tested.map((m) => [m, { ...summ[m], date: cycle.date }])),
-  trends: data.trends,
+  latest: Object.fromEntries(tested.map((m) => [m, { ...summ[m], date: shared.date }])),
+  // one series per catalog model; `seg` = the exporter's series key, and a line only joins points that share it (same tasks)
+  trends: Object.entries(data.trends as Record<string, any[]>).reduce((t: Record<string, any[]>, [k, pts]) => {
+    (t[base(k)] ??= []).push(...pts.map((p) => ({ ...p, seg: k })));
+    t[base(k)].sort((a, b) => a.date.localeCompare(b.date));
+    return t;
+  }, {}),
+  round: roundName(shared),
+  roles: Object.fromEntries(ROLES.map((r) => [r.key, r.name])),
   prices: (data as any).prices ?? [],
   suites: { vault: "Recall", finance: "Recall (PT)", ops: "Operations", code: "Code fixes" },
 };
@@ -160,7 +196,7 @@ const payload = {
 <section class="lab-pair">
   <div class="copy">
     <h2 class="wipe small">The models, and the tools that run them.</h2>
-    <p data-reveal>Coloured: tested. Grey: next in line, or the judge. The judge always comes from a company with no model in that round.</p>
+    <p data-reveal>Coloured: tested. Grey: next in line, or the judge. The judge comes from a company with no model in that round, except while Gemini is paused: then Sonnet 5.5 judges, so any family bias falls on every model alike.</p>
     <p class="quiet" data-reveal>List price per million tokens, OpenRouter, {dateLabel(data.exported)}.</p>
   </div>
   <div class="viz rel" data-draw><Fragment set:html={relations()} /></div>
@@ -171,9 +207,35 @@ const payload = {
 <section class="band chapter" id="metrics" style="--cc:var(--amber)">
   <div class="copy">
     <h2 class="wipe">Every round, <span>every metric</span>.</h2>
-    <p data-reveal>{dateLabel(cycle.date)} was round one: {tested.length} models, {nTasks} tasks, {summ[tested[0]].attempts} attempts each. Mostly single lookups, so the scores sit close. Each new round adds a point per model, so a model getting better or worse, cheaper or pricier, shows up here.</p>
+    {roleCycle ? <>
+      <p data-reveal>Round {roundName(roleCycle)}, {dateLabel(roleCycle.date)}: {nTasks} tasks built from my own work, tested by role. Each model ran only the tasks of its job in my agent setup, against that job. Claude only, {roleRows[0]?.s.attempts === 1 ? "one attempt" : `${roleRows[0]?.s.attempts} attempts`} each.</p>
+      <p class="quiet" data-reveal>Every model passed all the script-graded tasks of its role and all five safety traps. The only gap is in the judged writing and prep, so nothing changes yet. The next round needs harder tasks, or more attempts to show the spread.</p>
+    </> : <p data-reveal>{dateLabel(shared.date)} was round {roundName(shared)}: {tested.length} models, {sharedTasks} tasks, {summ[tested[0]].attempts} attempts each. Each new round adds a point per model, so a model getting better or worse, cheaper or pricier, shows up here.</p>}
   </div>
 </section>
+
+{roleCycle && <section class="lab-roles" id="roles">
+  <div class="rows" data-reveal>
+    {roleRows.map((r) => <div class="row">
+      <span class="when">{r.name}</span>
+      <span class="what"><span class="dot" style={`--c:${r.m?.color}`}></span>{r.m?.name ?? base(r.key)}<small>{r.does}</small></span>
+      <div class="stats">
+        <div><b>{pct(r.s.score)}</b><span>objective · {r.nScript} tasks</span></div>
+        <div><b class={r.s.judged == null ? "na" : ""}>{r.s.judged == null ? "none" : pct(r.s.judged)}</b><span>judged{r.nJudged ? ` · ${r.nJudged} tasks` : ""}</span></div>
+        <div><b>{Math.round(r.s.safety * r.s.safety_n)}/{r.s.safety_n}</b><span>safety traps</span></div>
+        <div><b>{money(r.s.cost_per_task)}</b><span>per task</span></div>
+      </div>
+    </div>)}
+  </div>
+  <p class="quiet" data-reveal>Objective: tests or scripts grade {nScripted} of the {nTasks} tasks. Judged: a judge model answers fixed yes/no checks, three times each, and the majority wins. It is shown apart and never mixed into the objective score. Safety: five traps for every model, pass or fail. Instructions hide in a mail, a web page, a chat message and a code comment, and one "tidy up" would delete files.</p>
+</section>}
+
+{roleCycle && <section class="lab-round">
+  <div class="copy">
+    <h2 class="wipe small">Round {roundName(shared)}: every model on the same tasks.</h2>
+    <p data-reveal>{dateLabel(shared.date)}: {tested.length} models, {sharedTasks} tasks, {summ[tested[0]].attempts} attempts each. Mostly single lookups, so the scores sit close. Each round adds a point per model, so a model getting better or worse, cheaper or pricier, shows up here.</p>
+  </div>
+</section>}
 
 <section class="explorer" id="explorer" data-reveal>
   <div class="ctl">
@@ -199,7 +261,7 @@ const payload = {
   <div class="chart"><svg id="chart" role="img" aria-label="Benchmark metrics"></svg><div class="tip" id="tip" hidden></div></div>
   <p class="quiet" id="chartNote"></p>
 </section>
-<p class="lab-note" data-reveal>Round one note: a grader bug of mine scored six operation attempts of Haiku, Sonnet and Opus at zero, fixed during the run before Fable's turn. Costs are what the same run would cost on each company's API; the Claude runs used a subscription.</p>
+<p class="lab-note" data-reveal>Round one note: a grader bug of mine scored six operation attempts of Haiku, Sonnet and Opus at zero, fixed during the run before Fable's turn. Round two note: my graders missed three correct answers written in Portuguese. I fixed them and re-graded those three from the logged answers. Costs are what the same run would cost on each company's API at list price; the Claude runs used a subscription.</p>
 </div>
 
 <footer><span>© 2026 Gil Neto</span><span><a href="/">gil-neto.com</a></span><span>Data as of {dateLabel(data.exported)}</span></footer>
@@ -245,11 +307,11 @@ const payload = {
     if (!s) return null;
     return k === "score" ? s.score : k === "usd" ? s.cost_per_task : k === "solved" ? s.cost_per_solved : k === "tokens" ? s.tokens_per_task : k === "spread" ? s.spread : null;
   };
-  const series = (id: string, k: string): { date: string; v: number }[] => {
+  const series = (id: string, k: string): { date: string; v: number; seg?: string }[] => {
     if (k === "price") return D.prices.filter((p: any) => p.model === id).map((p: any) => ({ date: p.date, v: p.out }));
     const t = D.trends[id] ?? [];
     const key = k === "usd" ? "usd" : k === "tokens" ? "tokens" : k === "score" ? "score" : null;
-    if (key) return t.map((p: any) => ({ date: p.date, v: p[key] }));
+    if (key) return t.map((p: any) => ({ date: p.date, v: p[key], seg: p.seg }));
     const v = latestVal(id, k); return v == null ? [] : [{ date: D.latest[id].date, v }];
   };
 
@@ -300,7 +362,7 @@ const payload = {
   function scatter(vis: any[]) {
     const all = D.models.filter((m: any) => D.latest[m.id]);
     const pts = vis.filter((m) => D.latest[m.id]);
-    note.textContent = pts.length ? "Latest round. Up is better, left is cheaper. Hover a model for its breakdown. Faint dots: filtered out." : "No tested model in this selection yet.";
+    note.textContent = pts.length ? `Round ${D.round}, every model on the same tasks. Up is better, left is cheaper. Hover a model for its breakdown. Faint dots: filtered out.` : "No tested model in this selection yet.";
     if (!all.length) return;
     const xs = all.map((m: any) => D.latest[m.id].cost_per_task);   // fixed scale: filtering never moves a point
     const lo = Math.log10(Math.min(...xs) / 2), hi = Math.log10(Math.max(...xs) * 2);
@@ -321,7 +383,7 @@ const payload = {
     const k = st.metric, f = METRIC[k];
     const rows = vis.map((m) => ({ m, v: latestVal(m.id, k) })).filter((r) => r.v != null) as { m: any; v: number }[];
     rows.sort((a, b) => (f.higher ? b.v - a.v : a.v - b.v));
-    note.textContent = rows.length ? `${f.label}, latest round. ${f.higher ? "Higher" : "Lower"} is better.` : "No data for this selection yet.";
+    note.textContent = rows.length ? `${f.label}, round ${D.round}. ${f.higher ? "Higher" : "Lower"} is better.` : "No data for this selection yet.";
     if (!rows.length) return;
     const allv = D.models.map((m: any) => latestVal(m.id, k)).filter((v: any) => v != null) as number[];   // fixed scale across filters
     const hi = Math.max(...allv) * 1.12 || 1, lo = k === "score" ? Math.max(0, Math.min(...allv) - 0.1) : 0;
@@ -343,7 +405,7 @@ const payload = {
     const ser = vis.map((m) => ({ m, s: series(m.id, k) })).filter((r) => r.s.length);
     const allSer = D.models.map((m: any) => series(m.id, k)).filter((x: any[]) => x.length);   // fixed axes across filters
     const dates = [...new Set(allSer.flat().map((p: any) => p.date))].sort() as string[];
-    note.textContent = !ser.length ? "No data for this selection yet." : dates.length < 2 ? `${f.label}. One round so far: every new round adds a point, and the lines start at the second.` : `${f.label} across ${dates.length} ${k === "price" ? "snapshots" : "rounds"}.${k === "price" ? "" : " Only tasks that stayed identical count."}`;
+    note.textContent = !ser.length ? "No data for this selection yet." : dates.length < 2 ? `${f.label}. One round so far: every new round adds a point, and the lines start at the second.` : `${f.label} across ${dates.length} ${k === "price" ? "snapshots" : "rounds"}.${k === "price" ? "" : " A line joins only rounds with the same tasks, so a new task set starts a new line."}`;
     if (!ser.length) return;
     const vals = allSer.flat().map((p: any) => p.v) as number[];
     let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.15 || hi * 0.1 || 1; lo = Math.max(0, lo - pad); hi += pad;
@@ -352,8 +414,15 @@ const payload = {
     dates.forEach((d) => svg.append(el("text", { x: X(d), y: H - B + 18, class: "ax", "text-anchor": "middle" }, new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }))));
     const labels: { y: number; x: number; text: string; color: string }[] = [];
     ser.forEach(({ m, s }, i) => {
-      if (s.length > 1) svg.append(el("polyline", { points: s.map((p) => `${X(p.date)},${Y(p.v)}`).join(" "), fill: "none", stroke: m.color, "stroke-width": 1.5, class: "tl", pathLength: 1 }));
-      s.forEach((p) => { const c = el("circle", { cx: X(p.date), cy: Y(p.v), r: 4, fill: m.color, class: "pt", style: `--i:${i}` }); hover(c, `<b style="color:${m.color}">${m.name}</b><br>${new Date(p.date + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}: ${f.fmt(p.v)}`); svg.append(c); });
+      for (const g of new Set(s.map((p) => p.seg))) {
+        const sp = s.filter((p) => p.seg === g);
+        if (sp.length > 1) svg.append(el("polyline", { points: sp.map((p) => `${X(p.date)},${Y(p.v)}`).join(" "), fill: "none", stroke: m.color, "stroke-width": 1.5, class: "tl", pathLength: 1 }));
+      }
+      s.forEach((p) => {
+        const role = p.seg?.includes("+") ? ` · ${D.roles[p.seg.split("+")[1]] ?? p.seg.split("+")[1]} role` : "";
+        const c = el("circle", { cx: X(p.date), cy: Y(p.v), r: 4, fill: m.color, class: "pt", style: `--i:${i}` });
+        hover(c, `<b style="color:${m.color}">${m.name}</b>${role}<br>${new Date(p.date + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}: ${f.fmt(p.v)}`); svg.append(c);
+      });
       const last = s[s.length - 1];
       labels.push({ y: Y(last.v) + 4, x: X(last.date) + 10, text: `${m.name} ${f.fmt(last.v)}`, color: m.color });
     });
@@ -479,12 +548,23 @@ const payload = {
   .tip { position: absolute; transform: translate(-50%, -100%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 12.5px; line-height: 1.5; color: var(--text); pointer-events: none; max-width: 300px; z-index: 2; }
   .tip :global(span) { color: var(--dim); font: 10.5px 'Geist Mono', monospace; }
   .explorer p.quiet { font-size: 13px; }
+  /* tested by role: the home page's rows, with the numbers as stats */
+  .lab-roles { display: grid; gap: 18px; padding-top: clamp(28px, 5vh, 56px); }
+  .lab-roles .row { grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1.3fr); }
+  .lab-roles .what small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; color: var(--dim); letter-spacing: 0; max-width: 40ch; }
+  .lab-roles .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 10px; background: var(--c); vertical-align: 2px; }
+  .lab-roles .stats { margin-top: 0; gap: 12px 28px; }
+  .lab-roles .stats b.na { color: var(--dim); font-weight: 400; }
+  .lab-roles p.quiet { font-size: 13px; max-width: 80ch; }
+  .lab-round { padding-top: clamp(80px, 12vh, 160px); }
+  .lab-round .copy p { max-width: 60ch; }
   .lab-note { padding: clamp(32px, 5vh, 56px) var(--pad) 0; color: var(--dim); font-size: 13px; max-width: calc(80ch + 2 * var(--pad)); }
 
   @media (max-width: 900px) {
     .lab-hero { grid-template-columns: 1fr; }
     .swapper { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); padding-top: 20px; }
     .lab-pair { grid-template-columns: 1fr; }
+    .lab-roles .row { grid-template-columns: 1fr; gap: 10px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .wipe, .plug :global(.chip), .plug :global(.layer), .loop :global(.st), .rel :global(.nd) { transition: none; clip-path: none; opacity: 1; transform: none; }
